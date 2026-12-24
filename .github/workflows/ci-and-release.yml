@@ -1,0 +1,47 @@
+name: CI and Release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check for tests
+        id: tests
+        run: |
+          if [ -d tests ]; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "No tests/ directory; skipping pytest."
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/setup-python@v5
+        if: steps.tests.outputs.exists == 'true'
+        with:
+          python-version: '3.11'
+      - name: Install dependencies
+        if: steps.tests.outputs.exists == 'true'
+        run: python -m pip install -r requirements.txt pytest
+      - name: Run tests
+        if: steps.tests.outputs.exists == 'true'
+        run: python -m pytest tests/
+
+  release:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh release create v0.1.0 --target "$GITHUB_SHA" --generate-notes
